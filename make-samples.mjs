@@ -1,12 +1,11 @@
 // Run once: node make-samples.mjs  (creates the example pictures with your Cloudflare account)
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import config from './config.js';
-import examples from './app/examples.js';
+import { stamp } from './app/watermark.js';
+import examples from './app/ui/examples-data.js';
 
 mkdirSync('public/samples', { recursive: true });
-const label = Buffer.from(`<svg width="1024" height="44"><rect width="100%" height="100%" fill="#000"/>
-  <text x="14" y="29" font-family="sans-serif" font-size="20" fill="#fff">${config.watermark}</text></svg>`);
 
 for (const [name, , title, prompt] of examples) {
   const file = `public/samples/${name}.jpg`;
@@ -20,7 +19,6 @@ for (const [name, , title, prompt] of examples) {
     { method: 'POST', headers: { Authorization: `Bearer ${config.cfToken}` }, body: data });
   const image = res.ok ? (await res.json()).result?.image : null;
   if (!image) { console.log(`Failed: ${title} (${res.status})`); continue; }
-  await sharp(Buffer.from(image, 'base64')).resize(1024, 1024).composite([{ input: label, gravity: 'south' }])
-    .jpeg({ quality: 92 }).toFile(file);
+  writeFileSync(file, await stamp(await sharp(Buffer.from(image, 'base64')).resize(1024, 1024).png().toBuffer()));
   console.log(`Saved ${file}`);
 }

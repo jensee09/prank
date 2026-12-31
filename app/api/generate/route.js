@@ -1,12 +1,11 @@
 import sharp from 'sharp';
-import LABEL from '../../label';
+import { stamp } from '../../watermark';
+import { countImage, getUsage } from '../../../lib/usage';
 import config from '../../../config';
 import presets, { fullPrompt, CUSTOM, clean, fullFrame, customPrompt, peopleWords } from '../../presets';
 
 export const maxDuration = 60;
 
-// Kept in memory: resets on restart and assumes a single server.
-let usage = { day: '', total: 0, ips: new Map() };
 const fail = (error, status) => Response.json({ error }, { status });
 
 export async function POST(req) {
@@ -49,16 +48,8 @@ export async function POST(req) {
       return fail('That idea is not allowed. Try a harmless, silly one.', 422);
   }
 
-  const day = new Date().toISOString().slice(0, 10);
-  if (usage.day !== day) usage = { day, total: 0, ips: new Map() };
-  const current = usage;
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local';
-  const user = current.ips.get(ip) ?? { count: 0, at: 0 };
-  if (user.count >= config.freePerDay) return fail('You have used today’s free images.', 429);
-  if (current.total >= config.sitePerDay) return fail('The site has reached today’s limit.', 429);
-  if (Date.now() - user.at < config.waitSeconds * 1000) return fail('Please wait a few seconds and try again.', 429);
-  user.count++; user.at = Date.now(); current.total++;   // reserve before calling the API
-  current.ips.set(ip, user);
+  const counted = countImage(req.headers);   // counted before calling the API
+  if (counted.error) return Response.json({ error: counted.error, limit: counted.limit, usage: getUsage(req.headers) }, { status: 429 });
 
   try {
     const data = new FormData();
@@ -85,7 +76,7 @@ export async function POST(req) {
     if (!res.ok) {
       const detail = await res.text();
       if (detail.includes('"code":3030')) {
-        user.count--; current.total--;
+        counted.undo();
         return fail('The safety filter blocked this picture. Try a gentler idea or another photo.', 422);
       }
       throw new Error(`Cloudflare ${res.status}: ${detail.slice(0, 300)}`);
@@ -93,13 +84,11 @@ export async function POST(req) {
     const image64 = (await res.json()).result?.image;
     if (!image64) throw new Error('Cloudflare returned no image');
     const raw = Buffer.from(image64, 'base64');
-    const label = await sharp(Buffer.from(LABEL, 'base64')).resize(width).toBuffer();
-    const image = await sharp(raw)
-      .resize(width, height).composite([{ input: label, gravity: 'south' }]).jpeg({ quality: 95 }).toBuffer();
-    return Response.json({ url: `data:image/jpeg;base64,${image.toString('base64')}`, prompt: custom || prompt });
+    const image = await stamp(await sharp(raw).resize(width, height).png().toBuffer());
+    return Response.json({ url: `data:image/jpeg;base64,${image.toString('base64')}`, prompt: custom || prompt, usage: getUsage(req.headers) });
   } catch (err) {
-    user.count--; current.total--;   // failures are free
-    console.error(err.message);
-    return fail('The image could not be made. See the terminal for the reason.', 502);
+    counted.undo();   // failures are free
+    console.error('Image failed:', err.message, err.cause?.code ?? '', err.cause?.message ?? '');
+    return fail('The image could not be made. Please try again in a moment.', 502);
   }
 }
