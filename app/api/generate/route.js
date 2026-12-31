@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import LABEL from '../../label';
 import config from '../../../config';
 import presets, { fullPrompt, CUSTOM, clean, fullFrame, customPrompt, peopleWords } from '../../presets';
 
@@ -92,8 +93,7 @@ export async function POST(req) {
     const image64 = (await res.json()).result?.image;
     if (!image64) throw new Error('Cloudflare returned no image');
     const raw = Buffer.from(image64, 'base64');
-    const label = Buffer.from(`<svg width="${width}" height="44"><rect width="100%" height="100%" fill="#000"/>
-      <text x="14" y="29" font-family="sans-serif" font-size="20" fill="#fff">${config.watermark}</text></svg>`);
+    const label = await sharp(Buffer.from(LABEL, 'base64')).resize(width).toBuffer();
     const image = await sharp(raw)
       .resize(width, height).composite([{ input: label, gravity: 'south' }]).jpeg({ quality: 95 }).toBuffer();
     return Response.json({ url: `data:image/jpeg;base64,${image.toString('base64')}`, prompt: custom || prompt });
