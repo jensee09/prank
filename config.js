@@ -12,7 +12,7 @@ const config = {
   sitePerDay: 100,     // cap for the whole site
   waitSeconds: 5,
   maxPrompt: 300,
-  watermark: 'AI-GENERATED - FICTIONAL',
+  watermark: 'Pranksnap',
 
   sizes: { Square: [1024, 1024], Portrait: [768, 1024], Landscape: [1024, 768] },
   styles: { Photo: 'realistic phone photo', Cartoon: 'bright cartoon illustration', '3D': 'playful 3D render' },
