@@ -7,7 +7,7 @@ const config = {
   siteName: 'PrankSnap',   // text only; the logo is drawn in app/ui/logo-art.js
   maintenance: false,
 
-  freePerDay: 5,       // successful images per visitor per day
+  freePerDay: 50,       // successful images per visitor per day
   sitePerDay: 100,     // cap for the whole site
   waitSeconds: 5,
   maxPrompt: 300,
